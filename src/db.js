@@ -169,7 +169,6 @@ const squash = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
 // Admin", "Tom R Admin" and "Tom Admin, Jr" are all "tom admin"; "Maria Q De la Cruz" is "maria de la cruz". (Security review 2026-11-19)
 const plain = (t) => squash(String(t || '').replace(/[.,]/g, ' ')).split(' ').filter((w, i, a) => w && !(i > 0 && i < a.length - 1 && w.length === 1) && !(i > 0 && /^(jr|sr|ii|iii|iv)$/.test(w))).join(' ');
 const fullNames = (u) => [plain([u.first_name, u.last_name].join(' ')), plain([u.first_name, u.mi, u.last_name, u.suffix].filter(Boolean).join(' '))];
-export function _resetPortalCheck() { portalOkCache.clear(); }
 async function portalStillAllows(env, kind, ident) {
     if (!env.DB) return true;
     const key = kind + '|' + JSON.stringify(ident);
