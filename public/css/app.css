@@ -116,21 +116,9 @@ textarea.i{resize:vertical;line-height:1.55;}
 .hero::after{content:"";position:absolute;right:-34px;top:-34px;width:168px;height:168px;border-radius:50%;border:26px solid rgba(249,115,22,.16);}
 .hero h1{color:#fff;margin:0;font-size:clamp(21px,2.3vw,26px);}
 .hero p{margin:0;color:#c9d3e8;max-width:60ch;font-size:14px;}
-/* The search and the category picker lead the library: one row, both as plain to see as the page's title. */
-.lib-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin-bottom:10px;}
-.lib-search{flex:1 1 360px;display:flex;gap:8px;min-width:0;}
-.lib-search input{flex:1;min-width:0;border:2px solid var(--navy);background:#fff;color:var(--ink);border-radius:12px;padding:11px 16px;font-size:15.5px;box-shadow:0 10px 24px -16px rgba(38,43,69,.6);}
-.lib-search input:focus{outline:2px solid var(--orange);outline-offset:1px;}
-.lib-search .btn{flex:none;border-radius:12px;padding:11px 22px;font-size:15px;}
+/* The library's category picker: as plain to see as the page's title. */
 .lib-cat{flex:0 1 260px;border:2px solid var(--navy);border-radius:12px;padding:11px 14px;font-size:15px;font-weight:600;color:var(--navy);background:#fff;box-shadow:0 10px 24px -16px rgba(38,43,69,.6);}
-.lib-stats{margin:0 0 18px;}
-/* the stat line reads on the cream page now, not on the navy band it used to sit in */
-.stats.lib-stats span{color:var(--muted);}
-.stats.lib-stats b{font-size:14px;color:var(--orange-deep);}
 @media (max-width:620px){.lib-cat{flex:1 1 100%;}}
-.stats{display:flex;flex-wrap:wrap;gap:6px 18px;position:relative;z-index:1;}
-.stats span{font-size:13px;color:#c9d3e8;}
-.stats b{font-family:var(--mono);font-size:15px;color:#fdba74;margin-right:4px;}
 /* ---------- the hub: library home and Featured (app.js hub()) ----------
    An editorial front page in the LSH palette: a navy command-centre banner with the search and
    the filter chips, the starred spotlight, the Quick-Start reading paths, then the library as a
@@ -175,7 +163,7 @@ body:has(.hub-hero) .brand img{display:none;}
 body:has(.hub-hero) .top::before{display:none;}
 @media (max-width:560px){.hub-logo{height:56px;}}
 /* ✨ LSH gold: the white-to-gold the Training Portal's cards use for their names (training-portal programs.html), with its glow */
-.lsh-gold,.hero.hub-hero h1,.brand b{background:linear-gradient(180deg,#ffffff 0%,#fde7b0 45%,#f5c451 75%,#e0a43a 100%);
+.hero.hub-hero h1,.brand b{background:linear-gradient(180deg,#ffffff 0%,#fde7b0 45%,#f5c451 75%,#e0a43a 100%);
   -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
   filter:drop-shadow(0 0 10px rgba(245,196,81,.30)) drop-shadow(0 2px 2px rgba(0,0,0,.45));}
 .hero.hub-hero h1{font-size:clamp(30px,3.6vw,46px);font-weight:900;letter-spacing:-.02em;line-height:1.1;justify-self:start;padding-bottom:.04em;}
