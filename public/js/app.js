@@ -138,7 +138,6 @@
             real.admin ? `<button type="button" id="switch-view" aria-pressed="${!!S.vaView}" title="${S.vaView ? 'Back to the admin view' : 'See LSH Atlas as a trainee sees it'}">${S.vaView ? 'Admin view' : 'Switch view'}</button>` : '',
             `<button type="button" id="signout" title="Signed in as ${esc(s.who.name)}${s.who.batch ? ' (' + esc(s.who.batch) + ')' : ''}">Sign out</button>`
         ].join('');
-        if (window.LSHBlueprint) LSHBlueprint.refresh();   // 🧭 Blueprint, before Sign out
         const sw = document.getElementById('switch-view');
         if (sw) sw.onclick = () => {
             S.vaView = !S.vaView;
