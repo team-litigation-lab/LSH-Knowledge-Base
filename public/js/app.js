@@ -54,7 +54,9 @@
             const keepSmall = !afterBreak && i !== last && MINOR.has(core.replace(/[^a-z.]+$/, ''));
             afterBreak = /[:—–-]$/.test(w) || w === '-' || w === '—' || w === '–';
             if (keepSmall || /[A-Z]/.test(w.slice(1)) && /[a-z]/.test(w.charAt(0)) && !/-/.test(w)) return w;   // a minor word, or "iPhone"-style
-            return w.replace(/(^|[-/(“"'‘])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+            // (an apostrophe inside a word before s, t, d, m, re, ve or ll is a possessive or a contraction: "Manager's", "Can't")
+            return w.replace(/(^|[-/(“"'‘])([a-z])/g, (m, a, b, at, word) =>
+                a === "'" && at > 0 && /^(s|t|d|m|re|ve|ll)\b/.test(word.slice(at + 1)) ? m : a + b.toUpperCase());
         }).join('');
     }
     const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;

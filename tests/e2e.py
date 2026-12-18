@@ -291,6 +291,8 @@ with sync_playwright() as p:
     a.goto(B + '/#/doc/lesson-3p-claims-what-to-share')
     a.wait_for_function("location.hash.startsWith('#/e/') && document.getElementById('app').innerText.toLowerCase().includes('share with the insurer')", timeout=15000)
     check(a.evaluate('location.hash') == f"#/e/{res.get('id')}", 'a #/doc/ link opens that article')
+    head = a.inner_text('#app h1')
+    check("Can't Share" in head and "Can'T" not in head, f"a title's contraction stays as written in title case ({head})")
 
     # bundled pages add themselves when a link asks for one (src/bundled.js): a training topic that was never imported
     res = jget(a, B + '/api/resolve?ref=train:L6-T5')
