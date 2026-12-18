@@ -36,6 +36,7 @@ const SAMPLES = [
   ['bare link', 'Open https://example.com/a/b and (https://example.com/c), or https://example.com/d.'],
   ['link with bold text', '[**Bold link**](https://example.com)'],
   ['bold link', '**[Bold link](https://example.com)**'],
+  ['underscores in addresses', 'See [one](https://example.com/a) and [two](https://example.com/b_?usp=sharing), or _the [guide](https://example.com/g)_.'],
   ['photo', 'Before\n\n![a photo](/files/0123456789abcdef0123456789abcdef0123/photo%281%29.png)\n\nAfter'],
   ['library image', '![chart](/img/0123456789abcdef)'],
   ['bullet list', '- one\n- two\n- three'],
@@ -65,8 +66,7 @@ async function roundTrip(page) {
     const flat = (h) => h.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => i % 2 ? part
       : part.replace(/\u00a0/g, ' ').replace(/<(em|strong|u)>(\s*)<\/\1>/g, '$2').replace(/>\s+</g, '><').replace(/[ \t]{2,}/g, ' ')).join('').trim();
     const toMd = (src) => { box.innerHTML = window.KBmd.render(src); return window.KBRich.toMarkdown(box); };
-    // md.js reads _italic_ over its own output, so a link's target="_blank" can pair with an underscore in a later
-    // address and put <em> inside an attribute. Such a page is already broken for readers; it is listed, not failed.
+    // Markup inside an attribute (an <em> in an href) is a page broken for readers before any editing: it fails.
     const corrupt = (h) => /="[^"]*<\/?(em|strong|u|span|code|a)\b/.test(h);
     const out = { same: 0, n: all.length, bad: [], broken: [] };
     for (const [label, src] of all) {
@@ -88,7 +88,7 @@ async function roundTrip(page) {
   const n = res.n - res.broken.length;
   checks += n * 2;
   console.log(`round trip: ${n} articles and samples; ${n - res.bad.length} render the same and are stable; ${res.same} come back byte-for-byte`);
-  if (res.broken.length) console.log(`  already broken by md.js before any editing (an _ in an address pairs with target="_blank"): ${res.broken.join('; ')}`);
+  res.broken.forEach((label) => fail(`${label}: md.js puts markup inside an attribute (an _ or * in an address)`));
 }
 
 (async () => {
