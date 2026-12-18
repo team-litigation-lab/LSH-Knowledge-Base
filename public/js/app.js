@@ -792,7 +792,7 @@
                 <label class="f">Title<input class="i" id="ed-title" value="${esc(d.title)}" maxlength="200" required placeholder="Say what someone will be able to do"></label>
                 <label class="f">Summary <small>(one or two sentences shown in lists and search)</small><input class="i" id="ed-sum" value="${esc(d.summary)}" maxlength="500"></label>
                 <div class="f" style="display:grid;gap:5px">
-                    <span style="font-size:13px;font-weight:600;color:var(--ink)">Files and videos <small style="font-weight:400;color:var(--muted)">(PDF, Word, Excel, PowerPoint, images, videos; up to 5 GB each)</small></span>
+                    <span style="font-size:13px;font-weight:600;color:var(--ink)">Files and videos <small style="font-weight:400;color:var(--muted)">(PDF, images, videos, audio and plain text; up to 5 GB each)</small></span>
                     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add files">Drop files here, or <u>choose files</u><input type="file" id="ed-file" multiple hidden></div>
                     <div class="up" id="up"></div>
                 </div>
