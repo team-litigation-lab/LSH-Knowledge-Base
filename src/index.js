@@ -1,6 +1,6 @@
 import { json, fail, nowIso, clean, oneLine, fixTitle, autoformatBody, personKey, signToken, hashPassword, verifyPassword, setCookie, sameOrigin, readJson } from './util.js';
 import { ensureSchema, getSetting, setSetting, siteLocked, getReader, overLimit, makeLive, reindex, ftsQuery, refOf,
-    READER_COOKIE, ADMIN_COOKIE, TYPES, DEFAULT_COLLECTIONS, LEGACY_COLLECTION, LEGACY_TYPE } from './db.js';
+    READER_COOKIE, ADMIN_COOKIE, forgetMember, TYPES, DEFAULT_COLLECTIONS, LEGACY_COLLECTION, LEGACY_TYPE } from './db.js';
 import { startUpload, putPart, finishUpload, abortUpload, saveFileText, serveFile } from './files.js';
 import { syncCourseHandouts } from './sync.js';
 import { REF_RE, resolveRef, syncBundled, forgetRef, slugOf } from './bundled.js';
@@ -10,6 +10,7 @@ import { REF_RE, resolveRef, syncBundled, forgetRef, slugOf } from './bundled.js
 
 const infoOnly = () => fail('Info Access is view-only. Tenured team members can add to the library, and an admin approves it. Ask an admin for tenured access.', 403, { code: 'INFO_ONLY' });
 const READER_DAYS = 30, ADMIN_HOURS = 12, PAGE = 24, PORTAL_READER_HOURS = 12;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // People sign in once, on the LSH Training Portal. It sends them here with a short-lived signed ticket, which this Worker
 // hands back to the Portal to check (so this Worker needs no shared secret) before it starts its own session.
 const PORTAL_URL = 'https://cm-training-activity.pages.dev';
@@ -148,6 +149,33 @@ async function session(request, env) {
         if (name.length < 2) return fail('Enter your full name.');
         if (!(await verifyPassword(String(body.code || '').trim(), hash))) return fail('That access code isn’t right. Ask your trainer or team lead for the current code.', 403);
         const token = await signToken({ kb: 1, name, batch, v: await getSetting(db, 'code_version') }, env.SESSION_SECRET, READER_DAYS * 86400);
+        return json({ success: true }, 200, { 'Set-Cookie': setCookie(READER_COOKIE, token, READER_DAYS * 86400) });
+    }
+    // 🤝 Collaborators register here, without a Portal account; an admin approves them before they can sign in.
+    if (body.action === 'register') {
+        if (await overLimit(request, db, 'register', 5)) return fail('Too many registrations from this connection. Wait 10 minutes and try again.', 429);
+        const name = oneLine(body.name, 80), org = oneLine(body.org, 80), email = oneLine(body.email, 160).toLowerCase(), password = String(body.password || '');
+        if (name.length < 2) return fail('Enter your full name.');
+        if (!EMAIL_RE.test(email)) return fail('Enter a valid email address.');
+        if (password.length < 8 || password.length > 200) return fail('Choose a password of at least 8 characters.');
+        const had = await db.prepare(`SELECT status FROM kb_members WHERE email = ?`).bind(email).first();
+        if (had) return fail(had.status === 'pending' ? 'This email is already registered and waiting for an admin to approve it.'
+            : had.status === 'approved' ? 'This email already has an account. Sign in instead.' : 'This email can’t register. Ask an LSH admin.', 409);
+        await db.prepare(`INSERT INTO kb_members (email, name, org, pw, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)`)
+            .bind(email, name, org || null, await hashPassword(password), nowIso()).run();
+        return json({ success: true, pending: true });
+    }
+    if (body.action === 'member-login') {
+        if (await overLimit(request, db, 'member-login', 10)) return fail('Too many tries from this connection. Wait 10 minutes and try again.', 429);
+        const email = oneLine(body.email, 160).toLowerCase(), password = String(body.password || '');
+        const m = email && password ? await db.prepare(`SELECT * FROM kb_members WHERE email = ?`).bind(email).first() : null;
+        if (!m || !(await verifyPassword(password, m.pw))) return fail('Incorrect email or password.', 401);
+        // (only someone with the right password learns where their registration stands)
+        if (m.status === 'pending') return fail('Your registration is waiting for an LSH admin to approve it. You can sign in once it’s approved.', 403, { code: 'PENDING' });
+        if (m.status !== 'approved') return fail('This account isn’t active. Ask an LSH admin.', 403, { code: 'INACTIVE' });
+        await db.prepare(`UPDATE kb_members SET last_login = ? WHERE id = ?`).bind(nowIso(), m.id).run();
+        forgetMember(m.id);
+        const token = await signToken({ kb: 1, sso: 1, m: m.id, name: m.name, batch: m.org || 'Collaborator' }, env.SESSION_SECRET, READER_DAYS * 86400);
         return json({ success: true }, 200, { 'Set-Cookie': setCookie(READER_COOKIE, token, READER_DAYS * 86400) });
     }
     if (body.action === 'admin-login') {
@@ -635,7 +663,11 @@ async function adminInfo({ db }) {
     try { legacy = (await db.prepare(`SELECT COUNT(*) AS n FROM kb_articles`).first()).n; } catch (e) { legacy = 0; }
     const imported = (await db.prepare(`SELECT COUNT(*) AS n FROM lib_entries WHERE legacy_ref IS NOT NULL`).first()).n;
     const storage = await db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM lib_files WHERE status = 'ready'`).first();
+    const { results: mem } = await db.prepare(`SELECT m.id, m.email, m.name, m.org, m.status, m.created_at, m.decided_by, m.decided_at, m.last_login, r.role
+        FROM kb_members m LEFT JOIN lib_roles r ON r.person_key = 'member:' || m.id ORDER BY m.status = 'pending' DESC, m.created_at DESC`).all();
     return json({ success: true, codeSet: !!(await getSetting(db, 'code_hash')), codeChangedAt: await getSetting(db, 'code_changed_at'),
+        members: (mem || []).map(m => ({ id: m.id, email: m.email, name: m.name, org: m.org || '', status: m.status, createdAt: m.created_at,
+            decidedBy: m.decided_by || '', decidedAt: m.decided_at, lastLogin: m.last_login, reviewer: m.role === 'reviewer' })),
         roles: (roles || []).map(r => ({ key: r.person_key, name: r.name, batch: r.batch || '', role: r.role, grantedBy: r.granted_by, grantedAt: r.granted_at })),
         collections: (cols || []).map(c => ({ slug: c.slug, name: c.name, blurb: c.blurb || '', sort: c.sort, archived: !!c.archived, count: c.n })),
         legacy: { total: legacy, imported }, storage: { files: storage.n, bytes: storage.bytes } });
@@ -651,6 +683,23 @@ async function adminAction({ request, env, db, reader }) {
         await setSetting(db, 'code_version', crypto.randomUUID());
         await setSetting(db, 'code_changed_at', now);
         await setSetting(db, 'code_changed_by', reader.adminUser);
+        return json({ success: true });
+    }
+    // 🤝 Collaborator registrations: approve / reject a pending one, suspend / restore an approved one, make one a reviewer or not
+    if (body.action === 'member') {
+        const id = Number(body.id), m = id ? await db.prepare(`SELECT * FROM kb_members WHERE id = ?`).bind(id).first() : null;
+        if (!m) return fail('That registration no longer exists.', 404);
+        const to = { approve: 'approved', reject: 'rejected', suspend: 'suspended', restore: 'approved' }[body.do];
+        if (to) {
+            await db.prepare(`UPDATE kb_members SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?`).bind(to, reader.adminUser, now, id).run();
+        } else if (body.do === 'reviewer') {
+            await db.prepare(`INSERT INTO lib_roles (person_key, name, batch, role, granted_by, granted_at) VALUES (?, ?, ?, 'reviewer', ?, ?)
+                ON CONFLICT(person_key) DO UPDATE SET role = 'reviewer', granted_by = excluded.granted_by, granted_at = excluded.granted_at`)
+                .bind('member:' + id, m.name, m.org || 'Collaborator', reader.adminUser, now).run();
+        } else if (body.do === 'unreviewer') {
+            await db.prepare(`DELETE FROM lib_roles WHERE person_key = ?`).bind('member:' + id).run();
+        } else return fail('Unknown action.');
+        forgetMember(id);
         return json({ success: true });
     }
     if (body.action === 'grant-reviewer' || body.action === 'grant-role') {
