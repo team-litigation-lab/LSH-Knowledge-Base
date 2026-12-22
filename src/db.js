@@ -97,6 +97,10 @@ const SCHEMA = [
         review_note TEXT, reviewed_by TEXT, reviewed_at TEXT, created_at TEXT NOT NULL, base TEXT)`,
     `CREATE INDEX IF NOT EXISTS lib_term_changes_status ON lib_term_changes (status, id)`,
     `CREATE TABLE IF NOT EXISTS lib_roles (person_key TEXT PRIMARY KEY, name TEXT NOT NULL, batch TEXT, role TEXT NOT NULL, granted_by TEXT, granted_at TEXT)`,
+    // 🤝 Collaborators who register on LSH Atlas itself (no Portal account): email + password (PBKDF2, as the Portal stores them),
+    // status pending -> approved | rejected, and an approved one can be suspended. Their reader key is 'member:<id>'.
+    `CREATE TABLE IF NOT EXISTS kb_members (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, org TEXT,
+        pw TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT, last_login TEXT)`,
     `CREATE VIRTUAL TABLE IF NOT EXISTS lib_fts USING fts5(title, summary, body, tags, files, tokenize = 'porter unicode61')`
 ];
 
@@ -230,6 +234,7 @@ export async function getReader(request, env) {
     }
     const p = await readToken(getCookie(request, READER_COOKIE), env.SESSION_SECRET);
     if (!p || !p.kb) return null;
+    if (p.m) return memberReader(db, p);   // 🤝 a collaborator who registered here
     const legacy = !p.sso;
     if (legacy) {   // an old team-access-code session: only while the code sign-in is switched on, and until the code changes
         if (String(env.KB_CODE_LOGIN || '').toLowerCase() !== 'on') return null;
@@ -246,6 +251,27 @@ export async function getReader(request, env) {
     const contributor = reviewer || tenured;
     return { admin: false, reviewer, staff: reviewer, tenured, contributor, tier: reviewer ? 'reviewer' : (contributor ? 'tenured' : 'info'),
         adminUser: null, who: { name: p.name, batch: p.batch || '', key } };
+}
+
+/* 🤝 A collaborator's session: their account must still be approved (checked every request, the answer kept for a minute per
+   account, like the Portal check above). They read and contribute (their entries and edits are reviewed, as everyone's);
+   an admin can make one a reviewer (lib_roles, key 'member:<id>'). */
+const MEMBER_OK_TTL_MS = 60 * 1000;
+const memberCache = new Map();
+export function forgetMember(id) { memberCache.delete(String(id)); }
+async function memberReader(db, p) {
+    const id = String(p.m);
+    let hit = memberCache.get(id);
+    if (!hit || Date.now() - hit.at > MEMBER_OK_TTL_MS) {
+        const m = await db.prepare(`SELECT m.status, m.name, m.org, r.role FROM kb_members m LEFT JOIN lib_roles r ON r.person_key = 'member:' || m.id WHERE m.id = ?`).bind(id).first();
+        hit = { at: Date.now(), m };
+        memberCache.set(id, hit);
+    }
+    const m = hit.m;
+    if (!m || m.status !== 'approved') return null;
+    const reviewer = m.role === 'reviewer';
+    return { admin: false, reviewer, staff: reviewer, tenured: !reviewer, contributor: true, tier: reviewer ? 'reviewer' : 'tenured', member: true,
+        adminUser: null, who: { name: m.name, batch: m.org || 'Collaborator', key: 'member:' + id } };
 }
 
 // Per-connection limit: `limit` hits of `kind` per 10 minutes. True when over.

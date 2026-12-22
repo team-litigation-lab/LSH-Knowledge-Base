@@ -177,6 +177,28 @@
                     ${msg ? `<p class="note" role="alert">${esc(msg)}</p>` : ''}
                     <a class="btn primary" href="${esc(portal)}/programs.html">Go to the LSH Training Portal</a>
                 </div>`}
+                <div id="f-collab" class="gate-collab"${wantAdmin ? ' hidden' : ''}>
+                    <h2>Collaborators</h2>
+                    <p class="muted" style="margin:0">Working with LSH without a Training Portal account? Sign in with the account you registered here, or register. An LSH admin approves each new collaborator.</p>
+                    <div class="seg" role="tablist" aria-label="Collaborator sign-in">
+                        <button type="button" role="tab" aria-selected="true" data-m="in">Sign in</button>
+                        <button type="button" role="tab" aria-selected="false" data-m="up">Register</button>
+                    </div>
+                    <form id="f-mem-in" autocomplete="on">
+                        <label class="f">Email<input class="i" id="m-email" type="email" required autocomplete="email"></label>
+                        <label class="f">Password<input class="i" id="m-pass" type="password" required autocomplete="current-password"></label>
+                        <button class="btn primary" type="submit">Sign in</button>
+                        <p class="muted" id="g-err3" role="alert"></p>
+                    </form>
+                    <form id="f-mem-up" autocomplete="on" hidden>
+                        <label class="f">Full name<input class="i" id="r-name" required maxlength="80" autocomplete="name"></label>
+                        <label class="f">Organisation <small>(optional)</small><input class="i" id="r-org" maxlength="80" autocomplete="organization" placeholder="Your firm or team"></label>
+                        <label class="f">Email<input class="i" id="r-email" type="email" required maxlength="160" autocomplete="email"></label>
+                        <label class="f">Password<input class="i" id="r-pass" type="password" required minlength="8" autocomplete="new-password"><small>At least 8 characters.</small></label>
+                        <button class="btn primary" type="submit">Register</button>
+                        <p class="muted" id="g-err4" role="alert"></p>
+                    </form>
+                </div>
                 <form id="f-admin"${wantAdmin ? '' : ' hidden'}>
                     <p class="muted" style="margin:0">Administrators type the admin password, the same one as on every LSH platform.</p>
                     ${codeLogin ? '<label class="f">Username <small>(test mode)</small><input class="i" id="g-user" autocomplete="username"></label>' : ''}
@@ -188,8 +210,30 @@
         app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
             app.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
             document.getElementById('f-va').hidden = b.dataset.tab !== 'va';
+            document.getElementById('f-collab').hidden = b.dataset.tab !== 'va';
             document.getElementById('f-admin').hidden = b.dataset.tab !== 'admin';
         });
+        // 🤝 collaborators: sign in with a registered account, or register (an admin approves it first)
+        app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+            app.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+            document.getElementById('f-mem-in').hidden = b.dataset.m !== 'in';
+            document.getElementById('f-mem-up').hidden = b.dataset.m !== 'up';
+        });
+        document.getElementById('f-mem-in').onsubmit = async (ev) => {
+            ev.preventDefault();
+            try {
+                await post('/api/session', { action: 'member-login', email: val('m-email'), password: val('m-pass') });
+                S.session = null; route();
+            } catch (e) { document.getElementById('g-err3').textContent = e.message; }
+        };
+        document.getElementById('f-mem-up').onsubmit = async (ev) => {
+            ev.preventDefault();
+            const err = document.getElementById('g-err4');
+            try {
+                await post('/api/session', { action: 'register', name: val('r-name'), org: val('r-org'), email: val('r-email'), password: val('r-pass') });
+                ev.target.innerHTML = '<p class="note" role="status" style="margin:0"><b>Thanks, you’re registered.</b> An LSH admin will review it. Once you’re approved, sign in here with your email and password.</p>';
+            } catch (e) { err.textContent = e.message; }
+        };
         if (codeLogin) document.getElementById('f-va').onsubmit = async (ev) => {
             ev.preventDefault();
             try {
@@ -1504,6 +1548,15 @@
                 <form class="row" id="code-form"><label class="sr" for="code">New code</label><input class="i" id="code" type="text" minlength="6" maxlength="64" placeholder="At least 6 characters" style="max-width:280px" autocomplete="off">
                     <button class="btn primary" type="submit">${r.codeSet ? 'Change the code' : 'Set the code'}</button></form>
                 <p class="muted" style="font-size:13px">This is the same code as the Knowledge Base in the LSH Training Portal.</p></section>` : ''}
+            <section class="section card" id="collab"><h2>Collaborators${r.members.filter(m => m.status === 'pending').length ? ` <span class="count">${r.members.filter(m => m.status === 'pending').length} waiting</span>` : ''}</h2>
+                <p class="muted" style="margin-top:0">People who registered on LSH Atlas itself, without a Training Portal account. Approve one and they can sign in, read everything and add or suggest articles (reviewed as everyone’s are). Suspend one to lock them out at once; their articles stay.</p>
+                ${r.members.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>Organisation</th><th>Registered</th><th>Status</th><th></th></tr></thead><tbody>${r.members.map(m => `<tr>
+                    <td>${esc(m.name)}${m.reviewer ? ' <span class="badge">Reviewer</span>' : ''}</td><td>${esc(m.email)}</td><td>${esc(m.org)}</td><td>${fmtDate(m.createdAt)}</td>
+                    <td>${{ pending: '<span class="badge pending">Waiting for approval</span>', approved: 'Approved', rejected: 'Rejected', suspended: 'Suspended' }[m.status] || esc(m.status)}${m.decidedBy && m.status !== 'pending' ? `<br><small class="muted">by ${esc(m.decidedBy)}, ${fmtDate(m.decidedAt)}</small>` : ''}</td>
+                    <td class="row" style="flex-wrap:nowrap">${m.status === 'pending' ? `<button class="btn small primary" data-mem="approve" data-id="${m.id}">Approve</button> <button class="btn small danger" data-mem="reject" data-id="${m.id}">Reject</button>`
+                        : m.status === 'approved' ? `<button class="btn small" data-mem="${m.reviewer ? 'unreviewer' : 'reviewer'}" data-id="${m.id}">${m.reviewer ? 'Remove reviewer' : 'Make reviewer'}</button> <button class="btn small danger" data-mem="suspend" data-id="${m.id}">Suspend</button>`
+                        : `<button class="btn small" data-mem="${m.status === 'rejected' ? 'approve' : 'restore'}" data-id="${m.id}">${m.status === 'rejected' ? 'Approve' : 'Restore'}</button>`}</td></tr>`).join('')}</tbody></table></div>`
+                    : '<p>Nobody has registered yet. Collaborators register from the sign-in page (Trainee Portal tab → Collaborators → Register).</p>'}</section>
             <section class="section card"><h2>Who can add to the library</h2>
                 <p class="muted" style="margin-top:0"><b>Info Access</b> is the default for everyone who opens LSH Atlas from the Portal: they can read, search and play videos, and nothing else. <b>Tenured</b> team members are the only ones who can add or edit: new entries, edits, Glossary terms and update notes, and every one waits for approval. <b>Reviewers</b> are trusted VAs who approve other people’s changes (never their own; their own edits wait for another reviewer or an admin) and can archive. Only admins’ own edits go live at once, and only admins can mark entries official, delete permanently or change settings. Type the name exactly as it shows in the LSH Training Portal.</p>
                 ${r.roles.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Name</th><th>Batch</th><th>Access</th><th>Added</th><th></th></tr></thead><tbody>${r.roles.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.batch)}</td><td>${x.role === 'tenured' ? 'Tenured' : 'Reviewer'}</td><td>${fmtDate(x.grantedAt)} by ${esc(x.grantedBy || '')}</td><td><button class="btn small danger" data-revoke="${esc(x.key)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<p>Nobody has tenured or reviewer access yet: everyone has Info Access.</p>'}
@@ -1533,6 +1586,10 @@
             ev.preventDefault();
             try { await post('/api/admin', { action: 'grant-role', role: val('rev-role'), name: val('rev-name'), batch: val('rev-batch') }); toast('Access saved.'); admin(); } catch (e) { toast(e.message, true); }
         };
+        app.querySelectorAll('[data-mem]').forEach(b => b.onclick = async () => {
+            if (['reject', 'suspend'].includes(b.dataset.mem) && !confirm(b.dataset.mem === 'reject' ? 'Reject this registration?' : 'Suspend this collaborator? They are signed out at once.')) return;
+            try { await post('/api/admin', { action: 'member', id: Number(b.dataset.id), do: b.dataset.mem }); toast('Saved.'); admin(); } catch (e) { toast(e.message, true); }
+        });
         app.querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => {
             try { await post('/api/admin', { action: 'revoke-reviewer', key: b.dataset.revoke }); admin(); } catch (e) { toast(e.message, true); }
         });
