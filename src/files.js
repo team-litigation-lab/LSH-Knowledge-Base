@@ -24,17 +24,11 @@ const KINDS = {
     archive: ['zip']
 };
 const BLOCKED = ['exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'dll', 'sh', 'ps1', 'vbs', 'js', 'mjs', 'jar', 'apk', 'app', 'html', 'htm', 'xhtml', 'svg', 'php', 'hta', 'lnk'];
-// Types the browser may show in the page; everything else downloads.
+// The only types the library takes: ones the browser shows in the page (nothing is handed out as a download).
 const INLINE = {
     mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
     mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac',
     pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', txt: 'text/plain; charset=utf-8'
-};
-const DOWNLOAD = {
-    doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    csv: 'text/csv', zip: 'application/zip', mkv: 'video/x-matroska', avi: 'video/x-msvideo', wmv: 'video/x-ms-wmv', heic: 'image/heic', md: 'text/markdown'
 };
 
 const ext = (name) => (String(name).toLowerCase().match(/\.([a-z0-9]{1,5})$/) || [])[1] || '';
@@ -61,7 +55,7 @@ export async function startUpload({ request, env, db, reader }, body) {
     if (size > MAX_SIZE) return fail('Files can be up to 5 GB. Compress the video or split it into parts.');
     const id = crypto.randomUUID(), d = new Date();
     const key = `kb/files/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${id}/${name}`;
-    const mime = INLINE[e] || DOWNLOAD[e] || 'application/octet-stream';
+    const mime = INLINE[e];
     const mpu = await env.FILES.createMultipartUpload(key, { httpMetadata: { contentType: mime }, customMetadata: { uploader: reader.who.name, fileId: id } });
     await db.prepare(`INSERT INTO lib_files (id, r2_key, name, size, mime, kind, status, upload_id, uploader_name, uploader_key, created_at)
         VALUES (?, ?, ?, ?, ?, ?, 'uploading', ?, ?, ?, ?)`).bind(id, key, name, size, mime, kindOf(e), mpu.uploadId, reader.who.name, reader.who.key, nowIso()).run();

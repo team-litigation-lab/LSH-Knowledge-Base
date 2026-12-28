@@ -58,12 +58,11 @@
         }));
     }
     const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/';
-    const xmlText = (xml, tag) => [...xml.matchAll(new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`, 'g'))].map(m => m[1]).join(' ');
 
     async function extractText(file) {
         const e = (file.name.toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1];
         if (file.size > 60 * 1024 * 1024) return null;
-        if (e === 'txt' || e === 'md' || e === 'csv') return (await file.text()).slice(0, 300000);
+        if (e === 'txt') return (await file.text()).slice(0, 300000);
         if (e === 'pdf') {
             await load(CDN + 'pdf.js/3.11.174/pdf.min.js');
             window.pdfjsLib.GlobalWorkerOptions.workerSrc = CDN + 'pdf.js/3.11.174/pdf.worker.min.js';
@@ -74,18 +73,6 @@
                 out.push(tc.items.map(i => i.str).join(' '));
             }
             return out.join('\n').slice(0, 300000);
-        }
-        if (e === 'docx') {
-            await load(CDN + 'mammoth/1.6.0/mammoth.browser.min.js');
-            return (await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value.slice(0, 300000);
-        }
-        if (e === 'pptx' || e === 'xlsx') {
-            await load(CDN + 'jszip/3.10.1/jszip.min.js');
-            const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
-            const names = Object.keys(zip.files).filter(n => e === 'pptx' ? /^ppt\/slides\/slide\d+\.xml$/.test(n) : n === 'xl/sharedStrings.xml');
-            const texts = [];
-            for (const n of names) texts.push(xmlText(await zip.file(n).async('string'), e === 'pptx' ? 'a:t' : 't'));
-            return texts.join('\n').slice(0, 300000);
         }
         return null;
     }

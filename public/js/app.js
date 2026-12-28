@@ -54,7 +54,9 @@
             const keepSmall = !afterBreak && i !== last && MINOR.has(core.replace(/[^a-z.]+$/, ''));
             afterBreak = /[:—–-]$/.test(w) || w === '-' || w === '—' || w === '–';
             if (keepSmall || /[A-Z]/.test(w.slice(1)) && /[a-z]/.test(w.charAt(0)) && !/-/.test(w)) return w;   // a minor word, or "iPhone"-style
-            return w.replace(/(^|[-/(“"'‘])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+            // (an apostrophe inside a word before s, t, d, m, re, ve or ll is a possessive or a contraction: "Manager's", "Can't")
+            return w.replace(/(^|[-/(“"'‘])([a-z])/g, (m, a, b, at, word) =>
+                a === "'" && at > 0 && /^(s|t|d|m|re|ve|ll)\b/.test(word.slice(at + 1)) ? m : a + b.toUpperCase());
         }).join('');
     }
     const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
@@ -136,7 +138,6 @@
             real.admin ? `<button type="button" id="switch-view" aria-pressed="${!!S.vaView}" title="${S.vaView ? 'Back to the admin view' : 'See LSH Atlas as a trainee sees it'}">${S.vaView ? 'Admin view' : 'Switch view'}</button>` : '',
             `<button type="button" id="signout" title="Signed in as ${esc(s.who.name)}${s.who.batch ? ' (' + esc(s.who.batch) + ')' : ''}">Sign out</button>`
         ].join('');
-        if (window.LSHBlueprint) LSHBlueprint.refresh();   // 🧭 Blueprint, before Sign out
         const sw = document.getElementById('switch-view');
         if (sw) sw.onclick = () => {
             S.vaView = !S.vaView;
@@ -834,7 +835,7 @@
                 <label class="f">Title<input class="i" id="ed-title" value="${esc(d.title)}" maxlength="200" required placeholder="Say what someone will be able to do"></label>
                 <label class="f">Summary <small>(one or two sentences shown in lists and search)</small><input class="i" id="ed-sum" value="${esc(d.summary)}" maxlength="500"></label>
                 <div class="f" style="display:grid;gap:5px">
-                    <span style="font-size:13px;font-weight:600;color:var(--ink)">Files and videos <small style="font-weight:400;color:var(--muted)">(PDF, Word, Excel, PowerPoint, images, videos; up to 5 GB each)</small></span>
+                    <span style="font-size:13px;font-weight:600;color:var(--ink)">Files and videos <small style="font-weight:400;color:var(--muted)">(PDF, images, videos, audio and plain text; up to 5 GB each)</small></span>
                     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add files">Drop files here, or <u>choose files</u><input type="file" id="ed-file" multiple hidden></div>
                     <div class="up" id="up"></div>
                 </div>
