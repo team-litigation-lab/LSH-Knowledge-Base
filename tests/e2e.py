@@ -109,10 +109,17 @@ with sync_playwright() as p:
 
     a.goto(B + '/#/admin'); a.wait_for_selector('#code-form')
     a.fill('#code', 'lsh-team-2026'); a.click('#code-form button'); a.wait_for_timeout(700)
-    a.fill('#rev-name', 'Kim Lee'); a.fill('#rev-batch', 'Batch 10'); a.select_option('#rev-role', 'reviewer'); a.click('#rev-form button'); a.wait_for_timeout(700)
-    check('Kim Lee' in a.inner_text('#app'), 'reviewer added')
-    a.fill('#rev-name', 'Jo Cruz'); a.fill('#rev-batch', 'Batch 11'); a.select_option('#rev-role', 'tenured'); a.click('#rev-form button'); a.wait_for_timeout(700)
-    check('Jo Cruz' in a.inner_text('#app'), 'tenured access given to Jo Cruz')
+    # (each grant redraws the Admin page after a round trip: wait for the name itself, not a fixed 0.7 s, which a slow runner can miss)
+    def admin_shows(text):
+        try:
+            a.wait_for_function('t => document.getElementById("app").innerText.includes(t)', arg=text, timeout=8000)
+            return True
+        except Exception:
+            return False
+    a.fill('#rev-name', 'Kim Lee'); a.fill('#rev-batch', 'Batch 10'); a.select_option('#rev-role', 'reviewer'); a.click('#rev-form button')
+    check(admin_shows('Kim Lee'), 'reviewer added')
+    a.wait_for_selector('#rev-form'); a.fill('#rev-name', 'Jo Cruz'); a.fill('#rev-batch', 'Batch 11'); a.select_option('#rev-role', 'tenured'); a.click('#rev-form button')
+    check(admin_shows('Jo Cruz'), 'tenured access given to Jo Cruz')
     # The imports have no buttons on the Admin screen any more; they stay as admin API actions, run deliberately.
     def import_legacy():
         total = 0

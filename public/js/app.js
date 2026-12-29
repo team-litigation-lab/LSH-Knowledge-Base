@@ -133,7 +133,7 @@
             `<a href="${esc(portalHome)}" title="Back to the LSH Training Portal's main screen">🏠 Home</a>`,
             link('#/', 'Library'), link('#/featured', 'Featured'), link('#/glossary', 'Glossary'), link('#/videos', 'Videos'), link('#/people', 'Contributors'), link('#/mine', 'My Contributions'),
             (s.admin || s.reviewer) ? link('#/review', `Review${waiting ? `<span class="count">${waiting}</span>` : ''}`) : '',
-            s.admin ? link('#/admin', 'Admin') : '',
+            s.admin ? link('#/admin', `Admin${q && q.members ? `<span class="count" title="${plural(q.members, 'collaborator registration')} waiting for approval">${q.members}</span>` : ''}`) : '',
             s.contributor ? `<a class="cta" href="#/new">+ Add to the library</a>` : '',
             real.admin ? `<button type="button" id="switch-view" aria-pressed="${!!S.vaView}" title="${S.vaView ? 'Back to the admin view' : 'See LSH Atlas as a trainee sees it'}">${S.vaView ? 'Admin view' : 'Switch view'}</button>` : '',
             `<button type="button" id="signout" title="Signed in as ${esc(s.who.name)}${s.who.batch ? ' (' + esc(s.who.batch) + ')' : ''}">Sign out</button>`
@@ -1543,6 +1543,7 @@
         if (!S.session.admin) return view('<div class="card"><p>Admins only.</p></div>');
         setTitle('Admin');
         const r = await api('/api/admin');
+        if (S.lib && S.lib.queue) { S.lib.queue.members = r.members.filter(m => m.status === 'pending').length; chrome(true); }   // the Admin button's count follows this page
         view(`<h1>Admin</h1>
             ${S.session && S.session.codeLogin ? `            <section class="section card"><h2>Team access code</h2>
                 <p>${r.codeSet ? `VAs open the library with the team access code. Last changed ${fmtWhen(r.codeChangedAt) || 'earlier'}. Changing it signs every VA out until they enter the new code.` : '<b>No code is set, so VAs can’t get in yet.</b> Set one and share it with the community.'}</p>

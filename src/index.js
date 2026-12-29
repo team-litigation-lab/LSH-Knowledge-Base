@@ -253,6 +253,7 @@ async function library({ db, reader }) {
         db.prepare(`SELECT COUNT(*) AS n FROM lib_revisions WHERE status = 'pending'`),
         db.prepare(`SELECT COUNT(*) AS n FROM kb_comments WHERE status = 'pending' AND article_ref LIKE 'e:%'`),
         db.prepare(`SELECT COUNT(*) AS n FROM lib_term_changes WHERE status = 'pending'`));
+    if (reader.admin) stmts.push(db.prepare(`SELECT COUNT(*) AS n FROM kb_members WHERE status = 'pending'`));   // 🤝 registrations waiting: the Admin button's count
     const res = await db.batch(stmts);
     const rows = (i) => (res[i] && res[i].results) || [];
     const one = (i) => rows(i)[0] || {};
@@ -261,7 +262,7 @@ async function library({ db, reader }) {
     const featured = shaped(1), recent = shaped(2), videos = shaped(3), popular = shaped(4);
     const totals = one(5), mine = one(6), mySuggestions = one(7);
     const tps = rows(8);
-    const queue = reader.staff ? { revisions: one(9).n, comments: one(10).n, terms: one(11).n } : undefined;
+    const queue = reader.staff ? { revisions: one(9).n, comments: one(10).n, terms: one(11).n, ...(reader.admin ? { members: one(12).n || 0 } : {}) } : undefined;
     const extraTypes = (tps || []).map(t => t.type).filter(t => !TYPES.some(k => k.toLowerCase() === String(t).toLowerCase())).sort();
     return json({ success: true, types: [...TYPES, ...extraTypes],
         collections: (cols || []).map(c => ({ slug: c.slug, name: c.name, blurb: c.blurb || '', count: c.n || 0, videos: c.videos || 0 })),
